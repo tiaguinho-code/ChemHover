@@ -2133,11 +2133,12 @@ function findChemicalExpressions(text) {
     let precedingSlashes = 0;
     for (let index = match.index - 1; text[index] === "\\"; index -= 1) precedingSlashes += 1;
     if (precedingSlashes % 2 === 1) continue;
-    let rawName = match[1] ?? match[2] ?? "", name = match[1] ? rawName.trim() : rawName.replace(/[.,;:!?)}\]]+$/, "");
-    !name || isInInlineCodeOrMath(text, match.index) || expressions.push({
+    let rawName = match[1] ?? match[2] ?? "", trimmedName = match[1] ? rawName.trim() : rawName.replace(/[.,;:!?)}\]]+$/, ""), separator = trimmedName.indexOf("|"), name = separator < 0 ? trimmedName : trimmedName.slice(0, separator).trim(), displayName = separator < 0 ? name : trimmedName.slice(separator + 1).trim();
+    !name || !displayName || isInInlineCodeOrMath(text, match.index) || expressions.push({
       name,
+      displayName,
       start: match.index,
-      end: match.index + match[0].length - (rawName.length - name.length)
+      end: match.index + match[0].length - (match[1] ? 0 : rawName.length - trimmedName.length)
     });
   }
   return expressions;
@@ -2689,7 +2690,7 @@ async function requestJson(url, service = "PubChem") {
       headers: {
         Accept: "application/json",
         ...service === "Wikidata" ? {
-          "User-Agent": "ChemHover/0.1.6 (Obsidian plugin; +https://github.com/tiaguinho-code/ChemHover)"
+          "User-Agent": "ChemHover/0.2.0 (Obsidian plugin; +https://github.com/tiaguinho-code/ChemHover)"
         } : {}
       }
     }),
@@ -2898,17 +2899,18 @@ var RDKitRenderer = class {
 
 // src/main.ts
 var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNameWidget extends import_view.WidgetType {
-  constructor(name) {
+  constructor(name, displayName) {
     super();
     this.name = name;
+    this.displayName = displayName;
   }
   eq(other) {
-    return other instanceof _ChemicalNameWidget && other.name === this.name;
+    return other instanceof _ChemicalNameWidget && other.name === this.name && other.displayName === this.displayName;
   }
   toDOM() {
     return createSpan({
       cls: "chemhover-token",
-      text: this.name,
+      text: this.displayName,
       attr: { "data-chemhover": this.name }
     });
   }
@@ -2964,7 +2966,7 @@ var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNam
         fragment.append(source.slice(cursor, expression.start));
         let token = createSpan({
           cls: "chemhover-token",
-          text: expression.name,
+          text: expression.displayName,
           attr: { "data-chemhover": expression.name }
         });
         token.addEventListener("pointerenter", () => this.preview.show(token, expression.name)), token.addEventListener("pointerleave", () => this.preview.scheduleHide()), token.addEventListener("click", () => this.preview.pin(token, expression.name)), fragment.append(token), cursor = expression.end;
@@ -3001,7 +3003,12 @@ var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNam
                   let from = line.from + expression.start, to = line.from + expression.end;
                   ignored.some((range) => from < range.to && to > range.from) || this.view.state.selection.ranges.some(
                     (selection) => selection.from <= to && selection.to >= from
-                  ) || ranges.push({ from, to, name: expression.name });
+                  ) || ranges.push({
+                    from,
+                    to,
+                    name: expression.name,
+                    displayName: expression.displayName
+                  });
                 }
               }
               if (line.number === lastLine) break;
@@ -3010,7 +3017,9 @@ var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNam
           }
           return import_view.Decoration.set(
             ranges.map(
-              ({ from, to, name }) => import_view.Decoration.replace({ widget: new ChemicalNameWidget(name) }).range(from, to)
+              ({ from, to, name, displayName }) => import_view.Decoration.replace({
+                widget: new ChemicalNameWidget(name, displayName)
+              }).range(from, to)
             )
           );
         }
