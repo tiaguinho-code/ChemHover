@@ -20,18 +20,25 @@ import { RDKitRenderer } from "./renderer/rdkit-renderer";
 const TOKEN_SELECTOR = "[data-chemhover]";
 
 class ChemicalNameWidget extends WidgetType {
-  constructor(private readonly name: string) {
+  constructor(
+    private readonly name: string,
+    private readonly displayName: string,
+  ) {
     super();
   }
 
   eq(other: WidgetType): boolean {
-    return other instanceof ChemicalNameWidget && other.name === this.name;
+    return (
+      other instanceof ChemicalNameWidget &&
+      other.name === this.name &&
+      other.displayName === this.displayName
+    );
   }
 
   toDOM(): HTMLElement {
     return createSpan({
       cls: "chemhover-token",
-      text: this.name,
+      text: this.displayName,
       attr: { "data-chemhover": this.name },
     });
   }
@@ -116,7 +123,7 @@ export default class ChemHoverPlugin extends Plugin {
         fragment.append(source.slice(cursor, expression.start));
         const token = createSpan({
           cls: "chemhover-token",
-          text: expression.name,
+          text: expression.displayName,
           attr: { "data-chemhover": expression.name },
         });
         token.addEventListener("pointerenter", () => this.preview.show(token, expression.name));
@@ -144,7 +151,12 @@ export default class ChemHoverPlugin extends Plugin {
         }
 
         private buildDecorations(): DecorationSet {
-          const ranges: Array<{ from: number; to: number; name: string }> = [];
+          const ranges: Array<{
+            from: number;
+            to: number;
+            name: string;
+            displayName: string;
+          }> = [];
           const visitedLines = new Set<number>();
           for (const visibleRange of this.view.visibleRanges) {
             let line = this.view.state.doc.lineAt(visibleRange.from);
@@ -173,7 +185,12 @@ export default class ChemHoverPlugin extends Plugin {
                   ) {
                     continue;
                   }
-                  ranges.push({ from, to, name: expression.name });
+                  ranges.push({
+                    from,
+                    to,
+                    name: expression.name,
+                    displayName: expression.displayName,
+                  });
                 }
               }
               if (line.number === lastLine) break;
@@ -182,8 +199,10 @@ export default class ChemHoverPlugin extends Plugin {
           }
 
           return Decoration.set(
-            ranges.map(({ from, to, name }) =>
-              Decoration.replace({ widget: new ChemicalNameWidget(name) }).range(from, to),
+            ranges.map(({ from, to, name, displayName }) =>
+              Decoration.replace({
+                widget: new ChemicalNameWidget(name, displayName),
+              }).range(from, to),
             ),
           );
         }

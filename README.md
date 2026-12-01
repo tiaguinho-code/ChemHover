@@ -19,7 +19,7 @@ beginning and end and sped up 2×.
 ## Install
 
 Download `main.js`, `manifest.json`, and `styles.css` from the
-[ChemHover 0.1.6 release](https://github.com/tiaguinho-code/ChemHover/releases/tag/0.1.6)
+[ChemHover 0.2.0 release](https://github.com/tiaguinho-code/ChemHover/releases/tag/0.2.0)
 and place them in your vault's plugin folder:
 
 ```text
@@ -48,6 +48,17 @@ Wrap names containing spaces in braces:
 \ch{ácido acetilsalicílico}
 \ch{Acetylsalicylsäure}
 ```
+
+Use `|` to search by one name while displaying another:
+
+```text
+\ch cocaine|cocaína
+\ch{Acetylsalicylic acid|aspirin}
+```
+
+The name before `|` is used for lookup; the name after it is shown in the note.
+The unbraced form remains single-word, while braces allow multiple words on
+either side.
 
 The Markdown source stays unchanged. ChemHover recognizes marked names in
 Reading view and Live Preview, but ignores code spans, code blocks, and math.

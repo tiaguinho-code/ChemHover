@@ -1,5 +1,6 @@
 export interface ChemicalExpression {
   name: string;
+  displayName: string;
   start: number;
   end: number;
 }
@@ -63,12 +64,20 @@ export function findChemicalExpressions(text: string): ChemicalExpression[] {
     if (precedingSlashes % 2 === 1) continue;
 
     const rawName = match[1] ?? match[2] ?? "";
-    const name = match[1] ? rawName.trim() : rawName.replace(/[.,;:!?)}\]]+$/, "");
-    if (!name || isInInlineCodeOrMath(text, match.index)) continue;
+    const trimmedName = match[1] ? rawName.trim() : rawName.replace(/[.,;:!?)}\]]+$/, "");
+    const separator = trimmedName.indexOf("|");
+    const name = separator < 0 ? trimmedName : trimmedName.slice(0, separator).trim();
+    const displayName =
+      separator < 0 ? name : trimmedName.slice(separator + 1).trim();
+    if (!name || !displayName || isInInlineCodeOrMath(text, match.index)) continue;
     expressions.push({
       name,
+      displayName,
       start: match.index,
-      end: match.index + match[0].length - (rawName.length - name.length),
+      end:
+        match.index +
+        match[0].length -
+        (match[1] ? 0 : rawName.length - trimmedName.length),
     });
   }
 
