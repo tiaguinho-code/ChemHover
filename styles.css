@@ -22,6 +22,7 @@
 .chemhover-tooltip {
   position: fixed;
   z-index: 1000;
+  box-sizing: border-box;
   max-width: min(390px, calc(100vw - 24px));
   max-height: min(80vh, 620px);
   overflow: auto;
@@ -42,7 +43,7 @@
 .chemhover-structure {
   display: grid;
   place-items: center;
-  min-width: 220px;
+  min-width: min(220px, 100%);
   min-height: 150px;
   margin-bottom: 10px;
   background: var(--background-primary);

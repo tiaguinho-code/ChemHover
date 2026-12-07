@@ -2391,6 +2391,9 @@ var ChemicalPreview = class {
     this.renderer = renderer;
     this.wikipedia = wikipedia;
     this.pinned = !1;
+    this.handleResize = () => {
+      this.tooltip && this.hoverTarget && this.position(this.tooltip, this.hoverTarget);
+    };
     this.handleKeydown = (event) => {
       let navigation = this.imageNavigation;
       if (!navigation || navigation.images.length < 2 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !navigation.tooltip.matches(":hover") && !this.hoverTarget?.matches(":hover"))
@@ -2421,7 +2424,7 @@ var ChemicalPreview = class {
       cls: "chemhover-tooltip",
       attr: { role: "tooltip" }
     });
-    tooltip.addEventListener("pointerenter", () => window.clearTimeout(this.hideTimer)), tooltip.addEventListener("pointerleave", () => this.scheduleHide()), tooltip.textContent = "Looking up chemical\u2026", this.tooltip = tooltip, this.hoverTarget = target, document.addEventListener("keydown", this.handleKeydown, !0), this.position(tooltip, target), this.loadPreview(tooltip, name);
+    tooltip.addEventListener("pointerenter", () => window.clearTimeout(this.hideTimer)), tooltip.addEventListener("pointerleave", () => this.scheduleHide()), tooltip.textContent = "Looking up chemical\u2026", this.tooltip = tooltip, this.hoverTarget = target, this.tooltipResizeObserver = new ResizeObserver(() => this.reposition(tooltip)), this.tooltipResizeObserver.observe(tooltip), document.addEventListener("keydown", this.handleKeydown, !0), window.addEventListener("resize", this.handleResize), this.position(tooltip, target), this.loadPreview(tooltip, name);
   }
   pin(target, name) {
     this.tooltip && this.hoverTarget === target ? window.clearTimeout(this.hideTimer) : (this.pinned && this.removeTooltip(), this.show(target, name)), this.pinned = !0, document.addEventListener("click", this.handleDocumentClick, !0);
@@ -2477,13 +2480,13 @@ var ChemicalPreview = class {
         images: artwork.images,
         index: artwork.index
       };
-      let currentImage = artwork.images[artwork.index];
-      structure.createEl("img", {
+      let currentImage = artwork.images[artwork.index], image = structure.createEl("img", {
         attr: {
           src: currentImage.imageUrl,
           alt: `${record.name} structure (${currentImage.fileTitle})`
         }
-      }).addEventListener(
+      });
+      image.addEventListener(
         "error",
         () => {
           if (!tooltip.isConnected) return;
@@ -2496,11 +2499,11 @@ var ChemicalPreview = class {
           }, this.areDetailsExpanded(tooltip)) : this.showRdkitFallback(tooltip, record);
         },
         { once: !0 }
-      );
+      ), image.addEventListener("load", () => this.reposition(tooltip), { once: !0 });
     } else
       structure.append((0, import_obsidian2.sanitizeHTMLToDom)(artwork.svg)), this.imageNavigation = void 0;
     let detailsPanel = tooltip.createEl("details", { cls: "chemhover-collapsible" });
-    detailsPanel.open = detailsOpen, detailsPanel.createEl("summary", { text: "Details" });
+    detailsPanel.open = detailsOpen, detailsPanel.addEventListener("toggle", () => this.reposition(tooltip)), detailsPanel.createEl("summary", { text: "Details" });
     let detailsContent = detailsPanel.createDiv({ cls: "chemhover-collapsible-content" });
     detailsContent.createEl("div", { cls: "chemhover-title", text: record.name });
     let details = detailsContent.createDiv({ cls: "chemhover-details" });
@@ -2508,7 +2511,7 @@ var ChemicalPreview = class {
       details,
       "Molecular weight",
       record.molecularWeight ? `${record.molecularWeight.toFixed(2)} g/mol` : "Not available"
-    ), record.synonyms.length && this.addDetail(details, "Synonyms", record.synonyms.slice(0, 5).join(", ")), this.addDetail(details, "PubChem CID", String(record.cid)), artwork.source === "wikipedia" ? this.addWikipediaControls(detailsContent, tooltip, record, artwork) : artwork.images?.length && this.addWikipediaRestoreControl(detailsContent, tooltip, record, artwork.images);
+    ), record.synonyms.length && this.addDetail(details, "Synonyms", record.synonyms.slice(0, 5).join(", ")), this.addDetail(details, "PubChem CID", String(record.cid)), artwork.source === "wikipedia" ? this.addWikipediaControls(detailsContent, tooltip, record, artwork) : artwork.images?.length && this.addWikipediaRestoreControl(detailsContent, tooltip, record, artwork.images), this.reposition(tooltip);
   }
   addWikipediaControls(container, tooltip, record, artwork) {
     let currentImage = artwork.images[artwork.index], controls = container.createDiv({ cls: "chemhover-image-controls" });
@@ -2630,17 +2633,25 @@ var ChemicalPreview = class {
     row.createEl("strong", { text: `${label}: ` }), row.createSpan({ text: value });
   }
   showMessage(tooltip, message) {
-    tooltip.isConnected && (tooltip.textContent = message);
+    tooltip.isConnected && (tooltip.textContent = message, this.reposition(tooltip));
+  }
+  reposition(tooltip) {
+    this.tooltip === tooltip && this.hoverTarget && this.position(tooltip, this.hoverTarget);
   }
   position(tooltip, target) {
-    let bounds = target.getBoundingClientRect(), left = Math.min(
-      Math.max(12, bounds.left),
-      window.innerWidth - Math.min(tooltip.offsetWidth || 360, window.innerWidth - 24) - 12
-    );
-    tooltip.style.left = `${left}px`, tooltip.style.top = `${Math.min(bounds.bottom + 8, window.innerHeight - 24)}px`;
+    let bounds = target.getBoundingClientRect(), viewportHeight = document.documentElement.clientHeight, maxLeft = Math.max(12, window.innerWidth - tooltip.offsetWidth - 12), left = Math.min(Math.max(12, bounds.left), maxLeft), below = bounds.bottom + 8, above = bounds.top - tooltip.offsetHeight - 8, maxTop = Math.max(12, viewportHeight - tooltip.offsetHeight - 12), top = below + tooltip.offsetHeight <= viewportHeight - 12 ? below : above >= 12 ? above : Math.min(Math.max(12, below), maxTop);
+    tooltip.style.left = `${left}px`, tooltip.style.top = `${top}px`;
+    let renderedBounds = tooltip.getBoundingClientRect();
+    if (renderedBounds.bottom > viewportHeight - 12) {
+      let correctedTop = Math.max(
+        12,
+        top - (renderedBounds.bottom - viewportHeight + 12)
+      );
+      tooltip.style.top = `${correctedTop}px`;
+    }
   }
   removeTooltip() {
-    window.clearTimeout(this.hideTimer), this.tooltip?.remove(), this.tooltip = void 0, this.hoverTarget = void 0, this.pinned = !1, this.imageNavigation = void 0, document.removeEventListener("keydown", this.handleKeydown, !0), document.removeEventListener("click", this.handleDocumentClick, !0);
+    window.clearTimeout(this.hideTimer), this.tooltipResizeObserver?.disconnect(), this.tooltipResizeObserver = void 0, this.tooltip?.remove(), this.tooltip = void 0, this.hoverTarget = void 0, this.pinned = !1, this.imageNavigation = void 0, document.removeEventListener("keydown", this.handleKeydown, !0), document.removeEventListener("click", this.handleDocumentClick, !0), window.removeEventListener("resize", this.handleResize);
   }
 };
 
