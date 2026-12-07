@@ -24,6 +24,9 @@ export class ChemicalPreview {
   private hideTimer?: number;
   private hoverTarget?: HTMLElement;
   private pinned = false;
+  private launcherPreview = false;
+  private launcherMoved = false;
+  private launcherName?: string;
   private imageNavigation?: {
     tooltip: HTMLElement;
     record: ChemicalRecord;
@@ -31,10 +34,41 @@ export class ChemicalPreview {
     index: number;
   };
   private readonly handleResize = (): void => {
-    if (this.tooltip && this.hoverTarget) this.position(this.tooltip, this.hoverTarget);
+    if (this.tooltip) this.reposition(this.tooltip);
   };
 
   private readonly handleKeydown = (event: KeyboardEvent): void => {
+    if (this.launcherPreview && event.key === "Escape") {
+      if (document.querySelector(".modal-container")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.removeTooltip();
+      return;
+    }
+
+    if (
+      this.launcherPreview &&
+      this.tooltip &&
+      event.target instanceof HTMLElement &&
+      event.target.closest(".chemhover-drag-handle") &&
+      ["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)
+    ) {
+      const bounds = this.tooltip.getBoundingClientRect();
+      const step = event.shiftKey ? 40 : 20;
+      const offsets: Record<string, [number, number]> = {
+        ArrowDown: [0, step],
+        ArrowLeft: [-step, 0],
+        ArrowRight: [step, 0],
+        ArrowUp: [0, -step],
+      };
+      const [left, top] = offsets[event.key];
+      this.launcherMoved = true;
+      this.placeWithinViewport(this.tooltip, bounds.left + left, bounds.top + top);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
     const navigation = this.imageNavigation;
     if (
       !navigation ||
@@ -71,6 +105,14 @@ export class ChemicalPreview {
   private readonly handleDocumentClick = (event: MouseEvent): void => {
     const target = event.target;
     if (
+      this.launcherPreview &&
+      target instanceof Element &&
+      target.closest(".modal-container")
+    ) {
+      return;
+    }
+
+    if (
       !(target instanceof Node) ||
       this.tooltip?.contains(target) ||
       this.hoverTarget?.contains(target)
@@ -94,6 +136,18 @@ export class ChemicalPreview {
 
   show(target: HTMLElement, name: string): void {
     if (this.pinned) return;
+    this.createTooltip(target, name, false);
+  }
+
+  showLauncherPreview(name: string): void {
+    this.createTooltip(undefined, name, true);
+  }
+
+  private createTooltip(
+    target: HTMLElement | undefined,
+    name: string,
+    launcherPreview: boolean,
+  ): void {
     window.clearTimeout(this.hideTimer);
     this.removeTooltip();
     const tooltip = document.body.createDiv({
@@ -102,14 +156,26 @@ export class ChemicalPreview {
     });
     tooltip.addEventListener("pointerenter", () => window.clearTimeout(this.hideTimer));
     tooltip.addEventListener("pointerleave", () => this.scheduleHide());
-    tooltip.textContent = "Looking up chemical…";
     this.tooltip = tooltip;
     this.hoverTarget = target;
+    this.pinned = launcherPreview;
+    this.launcherPreview = launcherPreview;
+    this.launcherMoved = false;
+    this.launcherName = launcherPreview ? name : undefined;
+    if (launcherPreview) {
+      this.addDragHandle(tooltip, name);
+      tooltip.createDiv({ text: "Looking up chemical…" });
+    } else {
+      tooltip.textContent = "Looking up chemical…";
+    }
     this.tooltipResizeObserver = new ResizeObserver(() => this.reposition(tooltip));
     this.tooltipResizeObserver.observe(tooltip);
     document.addEventListener("keydown", this.handleKeydown, true);
+    if (launcherPreview) {
+      document.addEventListener("click", this.handleDocumentClick, true);
+    }
     window.addEventListener("resize", this.handleResize);
-    this.position(tooltip, target);
+    this.reposition(tooltip);
     void this.loadPreview(tooltip, name);
   }
 
@@ -183,6 +249,7 @@ export class ChemicalPreview {
     detailsOpen = false,
   ): void {
     tooltip.replaceChildren();
+    this.addDragHandle(tooltip, record.name);
     const structure = tooltip.createDiv({ cls: "chemhover-structure" });
     if (artwork.source === "wikipedia") {
       this.imageNavigation = {
@@ -430,15 +497,93 @@ export class ChemicalPreview {
 
   private showMessage(tooltip: HTMLElement, message: string): void {
     if (tooltip.isConnected) {
-      tooltip.textContent = message;
+      tooltip.replaceChildren();
+      this.addDragHandle(tooltip, this.launcherName ?? "Chemical preview");
+      tooltip.createDiv({ text: message });
       this.reposition(tooltip);
     }
   }
 
+  private addDragHandle(tooltip: HTMLElement, title: string): void {
+    if (!this.launcherPreview) return;
+    const handle = tooltip.createDiv({
+      cls: "chemhover-drag-handle",
+      attr: { "aria-label": "Drag to move chemical preview", tabindex: "0" },
+    });
+    handle.createSpan({ text: title });
+    handle.createSpan({ cls: "chemhover-drag-hint", text: "Drag or use arrow keys" });
+
+    let activePointer: number | undefined;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+    handle.addEventListener("pointerdown", (event: PointerEvent) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      const bounds = tooltip.getBoundingClientRect();
+      activePointer = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
+      startLeft = bounds.left;
+      startTop = bounds.top;
+      handle.setPointerCapture(event.pointerId);
+      handle.addClass("is-dragging");
+      event.preventDefault();
+    });
+    handle.addEventListener("pointermove", (event: PointerEvent) => {
+      if (event.pointerId !== activePointer) return;
+      this.launcherMoved = true;
+      this.placeWithinViewport(
+        tooltip,
+        startLeft + event.clientX - startX,
+        startTop + event.clientY - startY,
+      );
+    });
+    const stopDragging = (event: PointerEvent): void => {
+      if (event.pointerId !== activePointer) return;
+      activePointer = undefined;
+      handle.removeClass("is-dragging");
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+    };
+    handle.addEventListener("pointerup", stopDragging);
+    handle.addEventListener("pointercancel", stopDragging);
+    handle.addEventListener("lostpointercapture", stopDragging);
+  }
+
   private reposition(tooltip: HTMLElement): void {
-    if (this.tooltip === tooltip && this.hoverTarget) {
+    if (this.tooltip !== tooltip) return;
+    if (this.launcherPreview) {
+      if (this.launcherMoved) {
+        const bounds = tooltip.getBoundingClientRect();
+        this.placeWithinViewport(tooltip, bounds.left, bounds.top);
+      } else {
+        this.positionCentered(tooltip);
+      }
+    } else if (this.hoverTarget) {
       this.position(tooltip, this.hoverTarget);
     }
+  }
+
+  private positionCentered(tooltip: HTMLElement): void {
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = document.documentElement.clientHeight;
+    this.placeWithinViewport(
+      tooltip,
+      (viewportWidth - tooltip.offsetWidth) / 2,
+      (viewportHeight - tooltip.offsetHeight) / 2,
+    );
+  }
+
+  private placeWithinViewport(tooltip: HTMLElement, left: number, top: number): void {
+    const margin = 12;
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = document.documentElement.clientHeight;
+    const maxLeft = Math.max(margin, viewportWidth - tooltip.offsetWidth - margin);
+    const maxTop = Math.max(margin, viewportHeight - tooltip.offsetHeight - margin);
+    tooltip.style.left = `${Math.min(Math.max(margin, left), maxLeft)}px`;
+    tooltip.style.top = `${Math.min(Math.max(margin, top), maxTop)}px`;
   }
 
   private position(tooltip: HTMLElement, target: HTMLElement): void {
@@ -478,6 +623,9 @@ export class ChemicalPreview {
     this.tooltip = undefined;
     this.hoverTarget = undefined;
     this.pinned = false;
+    this.launcherPreview = false;
+    this.launcherMoved = false;
+    this.launcherName = undefined;
     this.imageNavigation = undefined;
     document.removeEventListener("keydown", this.handleKeydown, true);
     document.removeEventListener("click", this.handleDocumentClick, true);

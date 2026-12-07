@@ -19,7 +19,7 @@ beginning and end and sped up 2×.
 ## Install
 
 Download `main.js`, `manifest.json`, and `styles.css` from the
-[ChemHover 0.2.0 release](https://github.com/tiaguinho-code/ChemHover/releases/tag/0.2.0)
+[ChemHover 0.3.0 release](https://github.com/tiaguinho-code/ChemHover/releases/tag/0.3.0)
 and place them in your vault's plugin folder:
 
 ```text
@@ -89,6 +89,14 @@ The preview can include:
 If a Wikipedia image is unavailable or fails to load, ChemHover renders the
 structure locally with RDKit.
 
+Press **Ctrl+Shift+X** or run **Open chemical launcher** from the command
+palette to search for a chemical. The launcher suggests cached compounds as
+you type; use the arrow keys and Enter to select one, or press Enter on a
+typed name to look it up. A card opened from the launcher stays open when the
+pointer moves, can be moved by dragging its top bar, and closes only when you
+click outside it or press Escape. Regular hover previews keep their existing
+behavior.
+
 ## Cache and connectivity
 
 ChemHover uses PubChem to resolve chemical names and spelling suggestions,
@@ -100,6 +108,8 @@ RDKit; Wikipedia images may not be available without a connection.
 
 Use these commands from Obsidian's command palette:
 
+- **Open chemical launcher** opens the chemical search launcher (default
+  hotkey: Ctrl+Shift+X).
 - **Refresh chemical cache from PubChem** updates saved compound records.
 - **Clear chemical cache** removes cached records and name aliases.
 
@@ -146,6 +156,7 @@ extension uses Obsidian's runtime instances.
   lookups using Obsidian plugin data storage.
 - `src/renderer/` uses RDKit MinimalLib to generate and cache fallback SVGs.
 - `src/hover/` displays the structure preview and compound details.
+- `src/hover/launcher.ts` provides the keyboard-driven chemical launcher.
 
 ## License
 
