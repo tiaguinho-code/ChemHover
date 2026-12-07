@@ -19,6 +19,69 @@
   text-align: left;
 }
 
+.chemhover-launcher-modal {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.chemhover-launcher-input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.chemhover-launcher-results {
+  display: grid;
+  gap: 4px;
+  max-height: min(50vh, 420px);
+  overflow: auto;
+}
+
+.chemhover-launcher-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.chemhover-launcher-option.is-active {
+  background: var(--background-modifier-hover);
+}
+
+.chemhover-launcher-option small,
+.chemhover-launcher-empty {
+  color: var(--text-muted);
+}
+
+.chemhover-drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.chemhover-drag-handle > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chemhover-drag-handle.is-dragging {
+  cursor: grabbing;
+}
+
+.chemhover-drag-hint {
+  flex-shrink: 0;
+  font-size: var(--font-ui-smaller);
+}
+
 .chemhover-tooltip {
   position: fixed;
   z-index: 1000;

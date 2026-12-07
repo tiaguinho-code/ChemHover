@@ -12,6 +12,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { ChemicalCache } from "./database/cache";
+import { ChemicalLauncherModal } from "./hover/launcher";
 import { ChemicalPreview } from "./hover/preview";
 import { findChemicalExpressions } from "./parser/chemical-parser";
 import { ChemicalResolver } from "./pubchem/resolver";
@@ -79,6 +80,17 @@ export default class ChemHoverPlugin extends Plugin {
       }),
     ]);
 
+    this.addCommand({
+      id: "open-chemical-launcher",
+      name: "Open chemical launcher",
+      hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "x" }],
+      callback: () =>
+        new ChemicalLauncherModal(
+          this.app,
+          () => this.cache.allChemicals(),
+          (name) => this.preview.showLauncherPreview(name),
+        ).open(),
+    });
     this.addCommand({
       id: "refresh-chemical-cache",
       name: "Refresh chemical cache from PubChem",

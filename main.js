@@ -2094,7 +2094,7 @@ __export(main_exports, {
   default: () => ChemHoverPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian4 = require("obsidian"), import_language = require("@codemirror/language"), import_view = require("@codemirror/view");
+var import_obsidian5 = require("obsidian"), import_language = require("@codemirror/language"), import_view = require("@codemirror/view");
 
 // src/parser/chemical-parser.ts
 var expressionPattern = /\\ch(?:\{([^{}\r\n]+)\}|[ \t]+([^\s\\{}]+))/g;
@@ -2233,11 +2233,95 @@ var ChemicalCache = class {
   }
 };
 
+// src/hover/launcher.ts
+var import_obsidian = require("obsidian"), ChemicalLauncherModal = class extends import_obsidian.Modal {
+  constructor(app, getChemicals, onChoose) {
+    super(app);
+    this.getChemicals = getChemicals;
+    this.onChoose = onChoose;
+    this.chemicals = [];
+    this.suggestions = [];
+    this.activeIndex = -1;
+  }
+  onOpen() {
+    this.modalEl.addClass("chemhover-launcher-modal"), this.setTitle("Chemical launcher"), this.chemicals = this.getChemicals(), this.input = this.contentEl.createEl("input", {
+      cls: "chemhover-launcher-input",
+      attr: {
+        type: "search",
+        placeholder: "Type a chemical name",
+        "aria-label": "Chemical name",
+        autocomplete: "off",
+        spellcheck: "false"
+      }
+    }), this.results = this.contentEl.createDiv({
+      cls: "chemhover-launcher-results",
+      attr: { role: "listbox" }
+    }), this.input.addEventListener("input", () => {
+      this.activeIndex = -1, this.renderSuggestions();
+    }), this.input.addEventListener("keydown", (event) => this.handleKeydown(event)), this.renderSuggestions(), window.requestAnimationFrame(() => this.input?.focus());
+  }
+  onClose() {
+    this.contentEl.empty(), this.input = void 0, this.results = void 0;
+  }
+  handleKeydown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault(), event.stopPropagation(), this.close();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!this.suggestions.length) return;
+      let direction = event.key === "ArrowDown" ? 1 : -1;
+      this.activeIndex = this.activeIndex < 0 ? direction > 0 ? 0 : this.suggestions.length - 1 : (this.activeIndex + direction + this.suggestions.length) % this.suggestions.length, this.updateActiveSuggestion(), event.preventDefault(), event.stopPropagation();
+      return;
+    }
+    if (event.key === "Enter") {
+      let query = this.input?.value.trim(), name = this.suggestions[this.activeIndex]?.name ?? query;
+      if (!name) return;
+      event.preventDefault(), event.stopPropagation(), this.choose(name);
+    }
+  }
+  renderSuggestions() {
+    let results = this.results;
+    if (!results) return;
+    results.empty();
+    let query = this.input?.value.trim().toLocaleLowerCase() ?? "";
+    this.suggestions = this.chemicals.filter(
+      (record) => [record.name, ...record.synonyms].some(
+        (name) => name.toLocaleLowerCase().includes(query)
+      )
+    ).sort((left, right) => left.name.localeCompare(right.name)).slice(0, 8), this.activeIndex = -1;
+    for (let record of this.suggestions) {
+      let option = results.createEl("button", {
+        cls: "chemhover-launcher-option",
+        attr: { type: "button", role: "option", "aria-selected": "false" }
+      });
+      option.createSpan({ text: record.name }), option.createEl("small", {
+        text: record.formula ? `${record.formula} \xB7 CID ${record.cid}` : `CID ${record.cid}`
+      }), option.addEventListener("click", () => this.choose(record.name));
+    }
+    this.suggestions.length || results.createDiv({
+      cls: "chemhover-launcher-empty",
+      text: query ? "No cached match. Press Enter to look up this name." : "Type a name and press Enter to look it up."
+    });
+  }
+  updateActiveSuggestion() {
+    this.results?.querySelectorAll(
+      ".chemhover-launcher-option"
+    )?.forEach((option, index) => {
+      let isActive = index === this.activeIndex;
+      option.setAttribute("aria-selected", String(isActive)), option.classList.toggle("is-active", isActive), isActive && option.scrollIntoView({ block: "nearest" });
+    });
+  }
+  choose(name) {
+    this.close(), window.setTimeout(() => this.onChoose(name), 0);
+  }
+};
+
 // src/hover/preview.ts
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 
 // src/wikipedia/structure-resolver.ts
-var import_obsidian = require("obsidian"), API_ROOT = "https://en.wikipedia.org/w/api.php", REQUEST_TIMEOUT_MS = 1e4, MAX_FILES_TO_INSPECT = 50, MAX_STRUCTURE_IMAGES = 12, STRUCTURE_TERMS = /\b(skeletal|chemical|structural|molecular|line)\s+(formula|structure|structures)\b|\bstructure of\b/i, STRUCTURE_FILENAME_TERMS = /\b(skeletal|chemical|structural|molecular|molecule|2d|structure|formula)\b/i, NON_STRUCTURE_TERMS = /\b(map|maps|world|death|deaths|rate|rates|overdose|overdoses|timeline|chart|graph|powder|tablet|package|bottle|synthesis|mechanism|logo|icon|side effects|photo|portrait|leaf|plant)\b/i;
+var import_obsidian2 = require("obsidian"), API_ROOT = "https://en.wikipedia.org/w/api.php", REQUEST_TIMEOUT_MS = 1e4, MAX_FILES_TO_INSPECT = 50, MAX_STRUCTURE_IMAGES = 12, STRUCTURE_TERMS = /\b(skeletal|chemical|structural|molecular|line)\s+(formula|structure|structures)\b|\bstructure of\b/i, STRUCTURE_FILENAME_TERMS = /\b(skeletal|chemical|structural|molecular|molecule|2d|structure|formula)\b/i, NON_STRUCTURE_TERMS = /\b(map|maps|world|death|deaths|rate|rates|overdose|overdoses|timeline|chart|graph|powder|tablet|package|bottle|synthesis|mechanism|logo|icon|side effects|photo|portrait|leaf|plant)\b/i;
 function apiUrl(parameters) {
   let query = new URLSearchParams({
     action: "query",
@@ -2255,7 +2339,7 @@ function request(url, service) {
     );
   });
   return Promise.race([
-    (0, import_obsidian.requestUrl)({
+    (0, import_obsidian2.requestUrl)({
       url,
       throw: !1,
       headers: { Accept: "application/json" }
@@ -2391,10 +2475,27 @@ var ChemicalPreview = class {
     this.renderer = renderer;
     this.wikipedia = wikipedia;
     this.pinned = !1;
+    this.launcherPreview = !1;
+    this.launcherMoved = !1;
     this.handleResize = () => {
-      this.tooltip && this.hoverTarget && this.position(this.tooltip, this.hoverTarget);
+      this.tooltip && this.reposition(this.tooltip);
     };
     this.handleKeydown = (event) => {
+      if (this.launcherPreview && event.key === "Escape") {
+        if (document.querySelector(".modal-container")) return;
+        event.preventDefault(), event.stopPropagation(), this.removeTooltip();
+        return;
+      }
+      if (this.launcherPreview && this.tooltip && event.target instanceof HTMLElement && event.target.closest(".chemhover-drag-handle") && ["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) {
+        let bounds = this.tooltip.getBoundingClientRect(), step = event.shiftKey ? 40 : 20, offsets = {
+          ArrowDown: [0, step],
+          ArrowLeft: [-step, 0],
+          ArrowRight: [step, 0],
+          ArrowUp: [0, -step]
+        }, [left, top] = offsets[event.key];
+        this.launcherMoved = !0, this.placeWithinViewport(this.tooltip, bounds.left + left, bounds.top + top), event.preventDefault(), event.stopPropagation();
+        return;
+      }
       let navigation = this.imageNavigation;
       if (!navigation || navigation.images.length < 2 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !navigation.tooltip.matches(":hover") && !this.hoverTarget?.matches(":hover"))
         return;
@@ -2411,20 +2512,25 @@ var ChemicalPreview = class {
     };
     this.handleDocumentClick = (event) => {
       let target = event.target;
-      !(target instanceof Node) || this.tooltip?.contains(target) || this.hoverTarget?.contains(target) || this.removeTooltip();
+      this.launcherPreview && target instanceof Element && target.closest(".modal-container") || !(target instanceof Node) || this.tooltip?.contains(target) || this.hoverTarget?.contains(target) || this.removeTooltip();
     };
   }
   destroy() {
     window.clearTimeout(this.hideTimer), this.removeTooltip();
   }
   show(target, name) {
-    if (this.pinned) return;
+    this.pinned || this.createTooltip(target, name, !1);
+  }
+  showLauncherPreview(name) {
+    this.createTooltip(void 0, name, !0);
+  }
+  createTooltip(target, name, launcherPreview) {
     window.clearTimeout(this.hideTimer), this.removeTooltip();
     let tooltip = document.body.createDiv({
       cls: "chemhover-tooltip",
       attr: { role: "tooltip" }
     });
-    tooltip.addEventListener("pointerenter", () => window.clearTimeout(this.hideTimer)), tooltip.addEventListener("pointerleave", () => this.scheduleHide()), tooltip.textContent = "Looking up chemical\u2026", this.tooltip = tooltip, this.hoverTarget = target, this.tooltipResizeObserver = new ResizeObserver(() => this.reposition(tooltip)), this.tooltipResizeObserver.observe(tooltip), document.addEventListener("keydown", this.handleKeydown, !0), window.addEventListener("resize", this.handleResize), this.position(tooltip, target), this.loadPreview(tooltip, name);
+    tooltip.addEventListener("pointerenter", () => window.clearTimeout(this.hideTimer)), tooltip.addEventListener("pointerleave", () => this.scheduleHide()), this.tooltip = tooltip, this.hoverTarget = target, this.pinned = launcherPreview, this.launcherPreview = launcherPreview, this.launcherMoved = !1, this.launcherName = launcherPreview ? name : void 0, launcherPreview ? (this.addDragHandle(tooltip, name), tooltip.createDiv({ text: "Looking up chemical\u2026" })) : tooltip.textContent = "Looking up chemical\u2026", this.tooltipResizeObserver = new ResizeObserver(() => this.reposition(tooltip)), this.tooltipResizeObserver.observe(tooltip), document.addEventListener("keydown", this.handleKeydown, !0), launcherPreview && document.addEventListener("click", this.handleDocumentClick, !0), window.addEventListener("resize", this.handleResize), this.reposition(tooltip), this.loadPreview(tooltip, name);
   }
   pin(target, name) {
     this.tooltip && this.hoverTarget === target ? window.clearTimeout(this.hideTimer) : (this.pinned && this.removeTooltip(), this.show(target, name)), this.pinned = !0, document.addEventListener("click", this.handleDocumentClick, !0);
@@ -2471,7 +2577,7 @@ var ChemicalPreview = class {
     }
   }
   showRecord(tooltip, record, artwork, detailsOpen = !1) {
-    tooltip.replaceChildren();
+    tooltip.replaceChildren(), this.addDragHandle(tooltip, record.name);
     let structure = tooltip.createDiv({ cls: "chemhover-structure" });
     if (artwork.source === "wikipedia") {
       this.imageNavigation = {
@@ -2501,7 +2607,7 @@ var ChemicalPreview = class {
         { once: !0 }
       ), image.addEventListener("load", () => this.reposition(tooltip), { once: !0 });
     } else
-      structure.append((0, import_obsidian2.sanitizeHTMLToDom)(artwork.svg)), this.imageNavigation = void 0;
+      structure.append((0, import_obsidian3.sanitizeHTMLToDom)(artwork.svg)), this.imageNavigation = void 0;
     let detailsPanel = tooltip.createEl("details", { cls: "chemhover-collapsible" });
     detailsPanel.open = detailsOpen, detailsPanel.addEventListener("toggle", () => this.reposition(tooltip)), detailsPanel.createEl("summary", { text: "Details" });
     let detailsContent = detailsPanel.createDiv({ cls: "chemhover-collapsible-content" });
@@ -2625,7 +2731,7 @@ var ChemicalPreview = class {
     try {
       return await this.resolver.setArtworkPreference(record.cid, preference), record.artworkPreference = preference, !0;
     } catch (error) {
-      return console.error("ChemHover could not save the selected structure artwork.", error), new import_obsidian2.Notice("ChemHover could not save the selected structure artwork. See the developer console."), !1;
+      return console.error("ChemHover could not save the selected structure artwork.", error), new import_obsidian3.Notice("ChemHover could not save the selected structure artwork. See the developer console."), !1;
     }
   }
   addDetail(container, label, value) {
@@ -2633,10 +2739,53 @@ var ChemicalPreview = class {
     row.createEl("strong", { text: `${label}: ` }), row.createSpan({ text: value });
   }
   showMessage(tooltip, message) {
-    tooltip.isConnected && (tooltip.textContent = message, this.reposition(tooltip));
+    tooltip.isConnected && (tooltip.replaceChildren(), this.addDragHandle(tooltip, this.launcherName ?? "Chemical preview"), tooltip.createDiv({ text: message }), this.reposition(tooltip));
+  }
+  addDragHandle(tooltip, title) {
+    if (!this.launcherPreview) return;
+    let handle = tooltip.createDiv({
+      cls: "chemhover-drag-handle",
+      attr: { "aria-label": "Drag to move chemical preview", tabindex: "0" }
+    });
+    handle.createSpan({ text: title }), handle.createSpan({ cls: "chemhover-drag-hint", text: "Drag or use arrow keys" });
+    let activePointer, startX = 0, startY = 0, startLeft = 0, startTop = 0;
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      let bounds = tooltip.getBoundingClientRect();
+      activePointer = event.pointerId, startX = event.clientX, startY = event.clientY, startLeft = bounds.left, startTop = bounds.top, handle.setPointerCapture(event.pointerId), handle.addClass("is-dragging"), event.preventDefault();
+    }), handle.addEventListener("pointermove", (event) => {
+      event.pointerId === activePointer && (this.launcherMoved = !0, this.placeWithinViewport(
+        tooltip,
+        startLeft + event.clientX - startX,
+        startTop + event.clientY - startY
+      ));
+    });
+    let stopDragging = (event) => {
+      event.pointerId === activePointer && (activePointer = void 0, handle.removeClass("is-dragging"), handle.hasPointerCapture(event.pointerId) && handle.releasePointerCapture(event.pointerId));
+    };
+    handle.addEventListener("pointerup", stopDragging), handle.addEventListener("pointercancel", stopDragging), handle.addEventListener("lostpointercapture", stopDragging);
   }
   reposition(tooltip) {
-    this.tooltip === tooltip && this.hoverTarget && this.position(tooltip, this.hoverTarget);
+    if (this.tooltip === tooltip)
+      if (this.launcherPreview)
+        if (this.launcherMoved) {
+          let bounds = tooltip.getBoundingClientRect();
+          this.placeWithinViewport(tooltip, bounds.left, bounds.top);
+        } else
+          this.positionCentered(tooltip);
+      else this.hoverTarget && this.position(tooltip, this.hoverTarget);
+  }
+  positionCentered(tooltip) {
+    let viewportWidth = document.documentElement.clientWidth, viewportHeight = document.documentElement.clientHeight;
+    this.placeWithinViewport(
+      tooltip,
+      (viewportWidth - tooltip.offsetWidth) / 2,
+      (viewportHeight - tooltip.offsetHeight) / 2
+    );
+  }
+  placeWithinViewport(tooltip, left, top) {
+    let viewportWidth = document.documentElement.clientWidth, viewportHeight = document.documentElement.clientHeight, maxLeft = Math.max(12, viewportWidth - tooltip.offsetWidth - 12), maxTop = Math.max(12, viewportHeight - tooltip.offsetHeight - 12);
+    tooltip.style.left = `${Math.min(Math.max(12, left), maxLeft)}px`, tooltip.style.top = `${Math.min(Math.max(12, top), maxTop)}px`;
   }
   position(tooltip, target) {
     let bounds = target.getBoundingClientRect(), viewportHeight = document.documentElement.clientHeight, maxLeft = Math.max(12, window.innerWidth - tooltip.offsetWidth - 12), left = Math.min(Math.max(12, bounds.left), maxLeft), below = bounds.bottom + 8, above = bounds.top - tooltip.offsetHeight - 8, maxTop = Math.max(12, viewportHeight - tooltip.offsetHeight - 12), top = below + tooltip.offsetHeight <= viewportHeight - 12 ? below : above >= 12 ? above : Math.min(Math.max(12, below), maxTop);
@@ -2651,12 +2800,12 @@ var ChemicalPreview = class {
     }
   }
   removeTooltip() {
-    window.clearTimeout(this.hideTimer), this.tooltipResizeObserver?.disconnect(), this.tooltipResizeObserver = void 0, this.tooltip?.remove(), this.tooltip = void 0, this.hoverTarget = void 0, this.pinned = !1, this.imageNavigation = void 0, document.removeEventListener("keydown", this.handleKeydown, !0), document.removeEventListener("click", this.handleDocumentClick, !0), window.removeEventListener("resize", this.handleResize);
+    window.clearTimeout(this.hideTimer), this.tooltipResizeObserver?.disconnect(), this.tooltipResizeObserver = void 0, this.tooltip?.remove(), this.tooltip = void 0, this.hoverTarget = void 0, this.pinned = !1, this.launcherPreview = !1, this.launcherMoved = !1, this.launcherName = void 0, this.imageNavigation = void 0, document.removeEventListener("keydown", this.handleKeydown, !0), document.removeEventListener("click", this.handleDocumentClick, !0), window.removeEventListener("resize", this.handleResize);
   }
 };
 
 // src/pubchem/resolver.ts
-var import_obsidian3 = require("obsidian"), API_ROOT2 = "https://pubchem.ncbi.nlm.nih.gov/rest/pug", WIKIDATA_API = "https://www.wikidata.org/w/api.php", REQUEST_TIMEOUT_MS2 = 15e3, HttpRequestError = class extends Error {
+var import_obsidian4 = require("obsidian"), API_ROOT2 = "https://pubchem.ncbi.nlm.nih.gov/rest/pug", WIKIDATA_API = "https://www.wikidata.org/w/api.php", REQUEST_TIMEOUT_MS2 = 15e3, HttpRequestError = class extends Error {
   constructor(message, status) {
     super(message);
     this.status = status;
@@ -2666,7 +2815,7 @@ var import_obsidian3 = require("obsidian"), API_ROOT2 = "https://pubchem.ncbi.nl
 function chooseCandidate(app, searchName, candidates) {
   return new Promise((resolve) => {
     let completed = !1;
-    new class extends import_obsidian3.Modal {
+    new class extends import_obsidian4.Modal {
       onOpen() {
         this.setTitle(`Choose the PubChem match for \u201C${searchName}\u201D`);
         let options = this.contentEl.createDiv({ cls: "chemhover-candidate-options" });
@@ -2695,7 +2844,7 @@ async function requestJson(url, service = "PubChem") {
       REQUEST_TIMEOUT_MS2
     );
   }), response = await Promise.race([
-    (0, import_obsidian3.requestUrl)({
+    (0, import_obsidian4.requestUrl)({
       url,
       throw: !1,
       headers: {
@@ -2928,7 +3077,7 @@ var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNam
   ignoreEvent(event) {
     return event.type !== "pointerover" && event.type !== "pointerout" && event.type !== "click";
   }
-}, ChemHoverPlugin = class extends import_obsidian4.Plugin {
+}, ChemHoverPlugin = class extends import_obsidian5.Plugin {
   constructor() {
     super(...arguments);
     this.persistQueue = Promise.resolve();
@@ -2946,6 +3095,15 @@ var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNam
         click: (event) => this.handleClick(event)
       })
     ]), this.addCommand({
+      id: "open-chemical-launcher",
+      name: "Open chemical launcher",
+      hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "x" }],
+      callback: () => new ChemicalLauncherModal(
+        this.app,
+        () => this.cache.allChemicals(),
+        (name) => this.preview.showLauncherPreview(name)
+      ).open()
+    }), this.addCommand({
       id: "refresh-chemical-cache",
       name: "Refresh chemical cache from PubChem",
       callback: () => {
@@ -3057,24 +3215,24 @@ var TOKEN_SELECTOR = "[data-chemhover]", ChemicalNameWidget = class _ChemicalNam
   async refreshCache() {
     try {
       let count = await this.resolver.refreshAll();
-      new import_obsidian4.Notice(`ChemHover refreshed ${count} cached chemical${count === 1 ? "" : "s"}.`);
+      new import_obsidian5.Notice(`ChemHover refreshed ${count} cached chemical${count === 1 ? "" : "s"}.`);
     } catch (error) {
-      console.error("ChemHover could not refresh the chemical cache.", error), new import_obsidian4.Notice(
+      console.error("ChemHover could not refresh the chemical cache.", error), new import_obsidian5.Notice(
         `ChemHover cache refresh failed: ${error instanceof Error ? error.message : "unknown error"}`
       );
     }
   }
   async clearCache() {
     try {
-      await this.cache.clear(), new import_obsidian4.Notice("ChemHover chemical cache cleared.");
+      await this.cache.clear(), new import_obsidian5.Notice("ChemHover chemical cache cleared.");
     } catch (error) {
-      console.error("ChemHover could not clear the chemical cache.", error), new import_obsidian4.Notice("ChemHover could not clear the chemical cache. See the developer console.");
+      console.error("ChemHover could not clear the chemical cache.", error), new import_obsidian5.Notice("ChemHover could not clear the chemical cache. See the developer console.");
     }
   }
   persist(data) {
     let write = this.persistQueue.then(() => this.saveData(data));
     return this.persistQueue = write.catch((error) => {
-      console.error("ChemHover could not save its local cache.", error), new import_obsidian4.Notice("ChemHover could not save its local cache. See the developer console.");
+      console.error("ChemHover could not save its local cache.", error), new import_obsidian5.Notice("ChemHover could not save its local cache. See the developer console.");
     }), write;
   }
 };
