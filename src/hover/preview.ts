@@ -20,6 +20,7 @@ type ChemicalArtwork =
 
 export class ChemicalPreview {
   private tooltip?: HTMLElement;
+  private tooltipResizeObserver?: ResizeObserver;
   private hideTimer?: number;
   private hoverTarget?: HTMLElement;
   private pinned = false;
@@ -28,6 +29,9 @@ export class ChemicalPreview {
     record: ChemicalRecord;
     images: WikipediaStructureImage[];
     index: number;
+  };
+  private readonly handleResize = (): void => {
+    if (this.tooltip && this.hoverTarget) this.position(this.tooltip, this.hoverTarget);
   };
 
   private readonly handleKeydown = (event: KeyboardEvent): void => {
@@ -101,7 +105,10 @@ export class ChemicalPreview {
     tooltip.textContent = "Looking up chemical…";
     this.tooltip = tooltip;
     this.hoverTarget = target;
+    this.tooltipResizeObserver = new ResizeObserver(() => this.reposition(tooltip));
+    this.tooltipResizeObserver.observe(tooltip);
     document.addEventListener("keydown", this.handleKeydown, true);
+    window.addEventListener("resize", this.handleResize);
     this.position(tooltip, target);
     void this.loadPreview(tooltip, name);
   }
@@ -209,6 +216,7 @@ export class ChemicalPreview {
         },
         { once: true },
       );
+      image.addEventListener("load", () => this.reposition(tooltip), { once: true });
     } else {
       structure.append(sanitizeHTMLToDom(artwork.svg));
       this.imageNavigation = undefined;
@@ -216,6 +224,7 @@ export class ChemicalPreview {
 
     const detailsPanel = tooltip.createEl("details", { cls: "chemhover-collapsible" });
     detailsPanel.open = detailsOpen;
+    detailsPanel.addEventListener("toggle", () => this.reposition(tooltip));
     detailsPanel.createEl("summary", { text: "Details" });
     const detailsContent = detailsPanel.createDiv({ cls: "chemhover-collapsible-content" });
     detailsContent.createEl("div", { cls: "chemhover-title", text: record.name });
@@ -236,6 +245,7 @@ export class ChemicalPreview {
     } else if (artwork.images?.length) {
       this.addWikipediaRestoreControl(detailsContent, tooltip, record, artwork.images);
     }
+    this.reposition(tooltip);
   }
 
   private addWikipediaControls(
@@ -419,21 +429,51 @@ export class ChemicalPreview {
   }
 
   private showMessage(tooltip: HTMLElement, message: string): void {
-    if (tooltip.isConnected) tooltip.textContent = message;
+    if (tooltip.isConnected) {
+      tooltip.textContent = message;
+      this.reposition(tooltip);
+    }
+  }
+
+  private reposition(tooltip: HTMLElement): void {
+    if (this.tooltip === tooltip && this.hoverTarget) {
+      this.position(tooltip, this.hoverTarget);
+    }
   }
 
   private position(tooltip: HTMLElement, target: HTMLElement): void {
+    const margin = 12;
+    const gap = 8;
     const bounds = target.getBoundingClientRect();
-    const left = Math.min(
-      Math.max(12, bounds.left),
-      window.innerWidth - Math.min(tooltip.offsetWidth || 360, window.innerWidth - 24) - 12,
-    );
+    const viewportHeight = document.documentElement.clientHeight;
+    const maxLeft = Math.max(margin, window.innerWidth - tooltip.offsetWidth - margin);
+    const left = Math.min(Math.max(margin, bounds.left), maxLeft);
+    const below = bounds.bottom + gap;
+    const above = bounds.top - tooltip.offsetHeight - gap;
+    const maxTop = Math.max(margin, viewportHeight - tooltip.offsetHeight - margin);
+    const top =
+      below + tooltip.offsetHeight <= viewportHeight - margin
+        ? below
+        : above >= margin
+          ? above
+          : Math.min(Math.max(margin, below), maxTop);
     tooltip.style.left = `${left}px`;
-    tooltip.style.top = `${Math.min(bounds.bottom + 8, window.innerHeight - 24)}px`;
+    tooltip.style.top = `${top}px`;
+
+    const renderedBounds = tooltip.getBoundingClientRect();
+    if (renderedBounds.bottom > viewportHeight - margin) {
+      const correctedTop = Math.max(
+        margin,
+        top - (renderedBounds.bottom - viewportHeight + margin),
+      );
+      tooltip.style.top = `${correctedTop}px`;
+    }
   }
 
   private removeTooltip(): void {
     window.clearTimeout(this.hideTimer);
+    this.tooltipResizeObserver?.disconnect();
+    this.tooltipResizeObserver = undefined;
     this.tooltip?.remove();
     this.tooltip = undefined;
     this.hoverTarget = undefined;
@@ -441,5 +481,6 @@ export class ChemicalPreview {
     this.imageNavigation = undefined;
     document.removeEventListener("keydown", this.handleKeydown, true);
     document.removeEventListener("click", this.handleDocumentClick, true);
+    window.removeEventListener("resize", this.handleResize);
   }
 }
