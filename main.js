@@ -2850,7 +2850,7 @@ async function requestJson(url, service = "PubChem") {
       headers: {
         Accept: "application/json",
         ...service === "Wikidata" ? {
-          "User-Agent": "ChemHover/0.2.0 (Obsidian plugin; +https://github.com/tiaguinho-code/ChemHover)"
+          "User-Agent": "ChemHover/0.3.0 (Obsidian plugin; +https://github.com/tiaguinho-code/ChemHover)"
         } : {}
       }
     }),

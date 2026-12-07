@@ -19,7 +19,7 @@ beginning and end and sped up 2×.
 ## Install
 
 Download `main.js`, `manifest.json`, and `styles.css` from the
-[ChemHover 0.2.0 release](https://github.com/tiaguinho-code/ChemHover/releases/tag/0.2.0)
+[ChemHover 0.3.0 release](https://github.com/tiaguinho-code/ChemHover/releases/tag/0.3.0)
 and place them in your vault's plugin folder:
 
 ```text
